@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
 use interutils_core::ClanService;
+use interutils_core::moderation::Moderation;
 use interutils_core::rate_limit::RateLimiter;
 use twilight_http::Client;
 use twilight_model::id::Id;
@@ -20,6 +21,7 @@ pub struct AppState {
     pub bot_name: String,
     pub bot_avatar_url: String,
     pub clans: ClanService<DiscordRoles>,
+    pub moderation: Moderation,
     pub limiter: RateLimiter,
     pub web: reqwest::Client,
     command_ids: RwLock<HashMap<String, Id<CommandMarker>>>,
@@ -31,6 +33,7 @@ impl AppState {
         application_id: Id<ApplicationMarker>,
         bot_user: &CurrentUser,
         clans: ClanService<DiscordRoles>,
+        moderation: Moderation,
     ) -> Self {
         AppState {
             http,
@@ -39,6 +42,7 @@ impl AppState {
             bot_name: bot_user.global_name.clone().unwrap_or_else(|| bot_user.name.clone()),
             bot_avatar_url: avatar_url(bot_user),
             clans,
+            moderation,
             limiter: RateLimiter::new(),
             web: reqwest::Client::builder()
                 .timeout(std::time::Duration::from_secs(10))

@@ -85,8 +85,8 @@ pub async fn post_audit_log(app: App) {
         let posted = app
             .http
             .create_message(Id::new(channel_id))
-            .components(&card)
             .flags(MessageFlags::IS_COMPONENTS_V2)
+            .components(&card)
             .allowed_mentions(Some(&AllowedMentions::default()))
             .await;
         if let Err(error) = posted {

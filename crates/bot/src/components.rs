@@ -7,6 +7,7 @@ use twilight_model::channel::message::component::Component;
 use twilight_model::id::Id;
 
 use crate::commands::catalog::{self, Category, Module};
+use crate::commands::moderation;
 use crate::commands::clan::{invites_card, list_card, profile_card, requests_card};
 use crate::commands::{ASKING_TO_JOIN, CLICKING, Context, EDITING, help};
 use crate::custom_id::ComponentAction;
@@ -245,6 +246,17 @@ pub async fn run(app: &App, interaction: &Interaction, data: &MessageComponentIn
             let click = Click { context, surface: in_place };
             click.begin().await?;
             click.show(notice(Tone::Success, "Nothing changed", "Your clan is safe.")).await
+        }
+        ComponentAction::ModLogs { user, page } => {
+            let click = Click { context, surface: navigation };
+            click.begin().await?;
+            if !moderation::is_moderator(click.context.permissions) {
+                return click
+                    .explain(problem_card("Moderators only", "Mod logs are only visible to people who can moderate members.", None))
+                    .await;
+            }
+            let card = moderation::modlogs_card(&click.context, user, page).await?;
+            click.show(card).await
         }
     }
 }

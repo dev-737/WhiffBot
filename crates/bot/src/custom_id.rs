@@ -18,6 +18,7 @@ pub enum ComponentAction {
     ClanListPage(i64),
     ConfirmDisband(ClanId),
     KeepClan,
+    ModLogs { user: u64, page: i64 },
 }
 
 impl ComponentAction {
@@ -40,6 +41,7 @@ impl ComponentAction {
             ComponentAction::ClanListPage(page) => format!("clan:page:{page}"),
             ComponentAction::ConfirmDisband(clan_id) => format!("clan:disband:{clan_id}"),
             ComponentAction::KeepClan => "clan:keep".into(),
+            ComponentAction::ModLogs { user, page } => format!("mod:logs:{user}.{page}"),
         }
     }
 
@@ -67,6 +69,10 @@ impl ComponentAction {
             ("clan", "page") => ComponentAction::ClanListPage(number()?),
             ("clan", "disband") => ComponentAction::ConfirmDisband(number()?),
             ("clan", "keep") => ComponentAction::KeepClan,
+            ("mod", "logs") => {
+                let (user, page) = argument?.split_once('.')?;
+                ComponentAction::ModLogs { user: user.parse().ok()?, page: page.parse::<i64>().ok()?.max(0) }
+            }
             _ => return None,
         })
     }

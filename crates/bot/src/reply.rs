@@ -64,9 +64,9 @@ impl<'a> Reply<'a> {
             .http
             .interaction(self.app.application_id)
             .update_response(&self.interaction.token)
-            .components(Some(&components))
-            .allowed_mentions(Some(&AllowedMentions::default()))
             .flags(MessageFlags::IS_COMPONENTS_V2)
+            .allowed_mentions(Some(&AllowedMentions::default()))
+            .components(Some(&components))
             .await?;
         Ok(())
     }
@@ -82,9 +82,9 @@ impl<'a> Reply<'a> {
             .http
             .interaction(self.app.application_id)
             .create_followup(&self.interaction.token)
-            .components(&components)
-            .allowed_mentions(Some(&allowed_mentions))
             .flags(visibility.flags())
+            .allowed_mentions(Some(&allowed_mentions))
+            .components(&components)
             .await?;
         Ok(())
     }

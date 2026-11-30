@@ -47,8 +47,9 @@ async fn main() -> Result<()> {
     let application_id = http.current_user_application().await?.model().await?.id;
     let bot_user = http.current_user().await?.model().await?;
 
+    let moderation = interutils_core::moderation::Moderation::new(pool.clone());
     let clans = ClanService::new(pool, DiscordRoles::new(http.clone()));
-    let app: App = Arc::new(AppState::new(http.clone(), application_id, &bot_user, clans));
+    let app: App = Arc::new(AppState::new(http.clone(), application_id, &bot_user, clans, moderation));
 
     register_commands(&app, config.development_guild_id).await?;
     tokio::spawn(sync::post_audit_log(app.clone()));

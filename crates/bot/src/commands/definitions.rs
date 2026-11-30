@@ -322,8 +322,124 @@ pub struct ConfigWords {
     pub word: Option<String>,
 }
 
+fn ban_permissions() -> Permissions {
+    Permissions::BAN_MEMBERS
+}
+
+fn moderate_permissions() -> Permissions {
+    Permissions::MODERATE_MEMBERS
+}
+
+#[derive(CommandOption, CreateOption, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeleteMessages {
+    #[option(name = "Don't delete any", value = "none")]
+    None,
+    #[option(name = "Last hour", value = "hour")]
+    LastHour,
+    #[option(name = "Last 24 hours", value = "day")]
+    LastDay,
+    #[option(name = "Last 7 days", value = "week")]
+    LastWeek,
+}
+
+impl DeleteMessages {
+    pub const fn seconds(self) -> u32 {
+        match self {
+            DeleteMessages::None => 0,
+            DeleteMessages::LastHour => 3600,
+            DeleteMessages::LastDay => 86_400,
+            DeleteMessages::LastWeek => 604_800,
+        }
+    }
+}
+
+#[derive(CommandModel, CreateCommand)]
+#[command(name = "ban", desc = "Ban someone from the server", contexts = "guild", default_permissions = "ban_permissions")]
+pub struct BanCommand {
+    #[command(desc = "Who to ban (works for people who already left too)")]
+    pub user: ResolvedUser,
+    #[command(desc = "Why (they'll see this in a DM)", max_length = 400)]
+    pub reason: String,
+    #[command(desc = "Also delete their recent messages")]
+    pub delete_messages: Option<DeleteMessages>,
+}
+
+#[derive(CommandModel, CreateCommand)]
+#[command(name = "unban", desc = "Lift someone's ban", contexts = "guild", default_permissions = "ban_permissions")]
+pub struct UnbanCommand {
+    #[command(desc = "Who to unban (paste their user ID)")]
+    pub user: ResolvedUser,
+    #[command(desc = "Why", max_length = 400)]
+    pub reason: String,
+}
+
+#[derive(CommandModel, CreateCommand)]
+#[command(name = "mute", desc = "Time someone out so they can't chat", contexts = "guild", default_permissions = "moderate_permissions")]
+pub struct MuteCommand {
+    #[command(desc = "Who to mute")]
+    pub member: ResolvedUser,
+    #[command(desc = "How long, like 10m, 2h, 1d or 1w (up to 28 days)", max_length = 16)]
+    pub duration: String,
+    #[command(desc = "Why (they'll see this in a DM)", max_length = 400)]
+    pub reason: String,
+}
+
+#[derive(CommandModel, CreateCommand)]
+#[command(name = "unmute", desc = "End someone's timeout early", contexts = "guild", default_permissions = "moderate_permissions")]
+pub struct UnmuteCommand {
+    #[command(desc = "Who to unmute")]
+    pub member: ResolvedUser,
+    #[command(desc = "Why", max_length = 400)]
+    pub reason: String,
+}
+
+#[derive(CommandModel, CreateCommand)]
+#[command(name = "warn", desc = "Give someone a formal warning", contexts = "guild", default_permissions = "moderate_permissions")]
+pub struct WarnCommand {
+    #[command(desc = "Who to warn")]
+    pub member: ResolvedUser,
+    #[command(desc = "Why (they'll see this in a DM)", max_length = 400)]
+    pub reason: String,
+}
+
+#[derive(CommandModel, CreateCommand)]
+#[command(name = "modlogs", desc = "See someone's moderation history", contexts = "guild", default_permissions = "moderate_permissions")]
+pub struct ModlogsCommand {
+    #[command(desc = "Whose history to show")]
+    pub user: ResolvedUser,
+}
+
+#[derive(CommandModel, CreateCommand)]
+#[command(name = "whois", desc = "See details about a member", contexts = "guild")]
+pub struct WhoisCommand {
+    #[command(desc = "Who to look up (defaults to you)")]
+    pub user: Option<ResolvedUser>,
+}
+
+#[derive(CommandModel, CreateCommand)]
+#[command(name = "modconfig", desc = "Set up moderation for this server", contexts = "guild", default_permissions = "config_permissions")]
+pub enum ModConfigCommand {
+    #[command(name = "logs")]
+    Logs(ModConfigLogs),
+}
+
+#[derive(CommandModel, CreateCommand)]
+#[command(name = "logs", desc = "Choose where moderation cases are posted")]
+pub struct ModConfigLogs {
+    #[command(desc = "The mod log channel (leave empty to stop posting)", channel_types = "guild_text")]
+    pub channel: Option<InteractionChannel>,
+}
+
 pub fn all() -> Vec<Command> {
     vec![
+        BanCommand::create_command().into(),
+        UnbanCommand::create_command().into(),
+        MuteCommand::create_command().into(),
+        UnmuteCommand::create_command().into(),
+        WarnCommand::create_command().into(),
+        ModlogsCommand::create_command().into(),
+        WhoisCommand::create_command().into(),
+        ModConfigCommand::create_command().into(),
         HelpCommand::create_command().into(),
         ClanCommand::create_command().into(),
         ClanStaffCommand::create_command().into(),

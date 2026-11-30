@@ -9,6 +9,8 @@ pub enum Audience {
     Managers,
     Leaders,
     Staff,
+    Moderators,
+    BanPermission,
     Admins,
 }
 
@@ -20,6 +22,8 @@ impl Audience {
             Audience::Managers => "Clan managers and leaders",
             Audience::Leaders => "Clan leaders",
             Audience::Staff => "Server staff",
+            Audience::Moderators => "Moderators (Timeout Members)",
+            Audience::BanPermission => "Moderators (Ban Members)",
             Audience::Admins => "Server admins (Manage Server)",
         }
     }
@@ -28,15 +32,17 @@ impl Audience {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Module {
     General,
+    Moderation,
     Clans,
 }
 
 impl Module {
-    pub const ALL: [Module; 2] = [Module::General, Module::Clans];
+    pub const ALL: [Module; 3] = [Module::General, Module::Moderation, Module::Clans];
 
     pub const fn key(self) -> &'static str {
         match self {
             Module::General => "general",
+            Module::Moderation => "moderation",
             Module::Clans => "clans",
         }
     }
@@ -48,6 +54,7 @@ impl Module {
     pub const fn title(self) -> &'static str {
         match self {
             Module::General => "General",
+            Module::Moderation => "Moderation",
             Module::Clans => "Clans",
         }
     }
@@ -55,6 +62,7 @@ impl Module {
     pub const fn emoji(self) -> &'static str {
         match self {
             Module::General => "🧰",
+            Module::Moderation => "🔨",
             Module::Clans => "🛡️",
         }
     }
@@ -62,6 +70,7 @@ impl Module {
     pub const fn tagline(self) -> &'static str {
         match self {
             Module::General => "Everyday commands, starting with this guide.",
+            Module::Moderation => "Warn, mute and ban, with a case record for everyone.",
             Module::Clans => "Start a clan, recruit people and give it a role of its own.",
         }
     }
@@ -74,6 +83,9 @@ impl Module {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Category {
     Basics,
+    Lookup,
+    Punishing,
+    Records,
     FindingAClan,
     YourClan,
     Recruiting,
@@ -84,8 +96,11 @@ pub enum Category {
 }
 
 impl Category {
-    pub const ALL: [Category; 8] = [
+    pub const ALL: [Category; 11] = [
         Category::Basics,
+        Category::Lookup,
+        Category::Punishing,
+        Category::Records,
         Category::FindingAClan,
         Category::YourClan,
         Category::Recruiting,
@@ -97,7 +112,8 @@ impl Category {
 
     pub const fn module(self) -> Module {
         match self {
-            Category::Basics => Module::General,
+            Category::Basics | Category::Lookup => Module::General,
+            Category::Punishing | Category::Records => Module::Moderation,
             _ => Module::Clans,
         }
     }
@@ -105,6 +121,9 @@ impl Category {
     pub const fn key(self) -> &'static str {
         match self {
             Category::Basics => "basics",
+            Category::Lookup => "lookup",
+            Category::Punishing => "punish",
+            Category::Records => "records",
             Category::FindingAClan => "find",
             Category::YourClan => "clan",
             Category::Recruiting => "recruit",
@@ -122,6 +141,9 @@ impl Category {
     pub const fn title(self) -> &'static str {
         match self {
             Category::Basics => "Basics",
+            Category::Lookup => "Looking people up",
+            Category::Punishing => "Warns, mutes and bans",
+            Category::Records => "Records and setup",
             Category::FindingAClan => "Finding a clan",
             Category::YourClan => "Your clan",
             Category::Recruiting => "Recruiting",
@@ -135,6 +157,9 @@ impl Category {
     pub const fn emoji(self) -> &'static str {
         match self {
             Category::Basics => "🧭",
+            Category::Lookup => "🪪",
+            Category::Punishing => "🔨",
+            Category::Records => "📒",
             Category::FindingAClan => "🔎",
             Category::YourClan => "🏠",
             Category::Recruiting => "📨",
@@ -148,6 +173,9 @@ impl Category {
     pub const fn blurb(self) -> &'static str {
         match self {
             Category::Basics => "Find your way around the bot.",
+            Category::Lookup => "See who someone is at a glance.",
+            Category::Punishing => "Act on rule breaks. Every action becomes a case.",
+            Category::Records => "Read someone's history and pick a log channel.",
             Category::FindingAClan => "Browse clans, ask to join one, or start your own.",
             Category::YourClan => "Check on your clan or leave it.",
             Category::Recruiting => "Invite people and review join requests.",
@@ -445,6 +473,81 @@ pub static GUIDES: &[Guide] = &[
         explanation: "The filter also catches common disguises like spacing, symbols and number swaps. \
                       Staff and system words such as \"admin\" are always blocked.",
         related: &["clanstaff rename", "clanconfig view"],
+    },
+    Guide {
+        path: "whois",
+        category: Category::Lookup,
+        audience: Audience::Everyone,
+        summary: "See someone's profile, roles and clan.",
+        usage: "/whois user:@someone",
+        explanation: "Shows when their account was made, when they joined, their roles and their clan. \
+                      Moderators also see a short summary of their record.",
+        related: &["modlogs", "help"],
+    },
+    Guide {
+        path: "warn",
+        category: Category::Punishing,
+        audience: Audience::Moderators,
+        summary: "Give someone a formal warning.",
+        usage: "/warn member:@someone reason:Spamming in #general",
+        explanation: "The warning is logged as a case and sent to them by DM when their DMs are open.",
+        related: &["mute", "modlogs"],
+    },
+    Guide {
+        path: "mute",
+        category: Category::Punishing,
+        audience: Audience::Moderators,
+        summary: "Time someone out for a while.",
+        usage: "/mute member:@someone duration:1h30m reason:Cooling off",
+        explanation: "Durations use `s`, `m`, `h`, `d` and `w`, and can be combined like `1d12h`. \
+                      Discord allows up to 28 days.",
+        related: &["unmute", "warn"],
+    },
+    Guide {
+        path: "unmute",
+        category: Category::Punishing,
+        audience: Audience::Moderators,
+        summary: "End someone's timeout early.",
+        usage: "/unmute member:@someone reason:Served enough",
+        explanation: "Only works while they're still muted. It's logged as a case too.",
+        related: &["mute", "modlogs"],
+    },
+    Guide {
+        path: "ban",
+        category: Category::Punishing,
+        audience: Audience::BanPermission,
+        summary: "Remove someone from the server for good.",
+        usage: "/ban user:@someone reason:Raiding delete_messages:Last day",
+        explanation: "Works on people who already left, too. They're told by DM first when possible, \
+                      and you can wipe their recent messages at the same time.",
+        related: &["unban", "modlogs"],
+    },
+    Guide {
+        path: "unban",
+        category: Category::Punishing,
+        audience: Audience::BanPermission,
+        summary: "Lift a ban.",
+        usage: "/unban user:123456789012345678 reason:Appeal accepted",
+        explanation: "Paste their user ID if they don't show up in the picker.",
+        related: &["ban", "modlogs"],
+    },
+    Guide {
+        path: "modlogs",
+        category: Category::Records,
+        audience: Audience::Moderators,
+        summary: "Read someone's full moderation history.",
+        usage: "/modlogs user:@someone",
+        explanation: "Every warn, mute and ban, newest first, with who did it and why.",
+        related: &["whois", "modconfig logs"],
+    },
+    Guide {
+        path: "modconfig logs",
+        category: Category::Records,
+        audience: Audience::Admins,
+        summary: "Pick the channel where cases are posted.",
+        usage: "/modconfig logs channel:#mod-log",
+        explanation: "Leave the channel empty to stop posting. Cases are still kept for /modlogs.",
+        related: &["modlogs"],
     },
 ];
 

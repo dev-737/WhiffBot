@@ -7,6 +7,7 @@ macro_rules! trusted_sql {
 pub mod audit;
 pub mod clans;
 pub mod error;
+pub mod moderation;
 pub mod model;
 pub mod naming;
 pub mod rate_limit;

@@ -129,6 +129,13 @@ pub fn home(app: &App, standing: Option<Standing>) -> Vec<Component> {
 fn module_intro(module: Module) -> &'static str {
     match module {
         Module::General => "The basics that work everywhere in the server.",
+        Module::Moderation => {
+            "Every warn, mute and ban becomes a numbered case, so nothing gets lost.\n\n\
+             ⚠️ **Warn** a formal heads-up\n\
+             🔇 **Mute** a timeout of up to 28 days\n\
+             🔨 **Ban** removal from the server\n\
+             -# People are told by DM when their DMs are open."
+        }
         Module::Clans => {
             "Clans are groups with a role of their own, kept in sync by the bot.\n\n\
              👑 **Leader** runs the clan, one per clan\n\

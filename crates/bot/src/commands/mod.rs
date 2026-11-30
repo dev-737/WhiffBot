@@ -3,6 +3,7 @@ pub mod clan;
 pub mod config;
 pub mod definitions;
 pub mod help;
+pub mod moderation;
 pub mod staff;
 
 use std::time::Duration;
@@ -25,6 +26,7 @@ pub const INVITING: Limit = Limit::new(5, Duration::from_secs(12));
 pub const EDITING: Limit = Limit::new(3, Duration::from_secs(20));
 pub const FOUNDING: Limit = Limit::new(2, Duration::from_secs(60));
 pub const ASKING_TO_JOIN: Limit = Limit::new(3, Duration::from_secs(20));
+pub const MODERATING: Limit = Limit::new(5, Duration::from_secs(6));
 pub const CLICKING: Limit = Limit::new(10, Duration::from_secs(1));
 
 pub struct Context<'a> {
@@ -32,6 +34,7 @@ pub struct Context<'a> {
     pub interaction: &'a Interaction,
     pub reply: Reply<'a>,
     pub actor: Actor,
+    pub permissions: Permissions,
 }
 
 impl<'a> Context<'a> {
@@ -44,6 +47,7 @@ impl<'a> Context<'a> {
             app,
             interaction,
             reply: Reply::to(app, interaction),
+            permissions,
             actor: Actor {
                 guild_id,
                 user_id,
@@ -102,6 +106,9 @@ pub async fn run(app: &App, interaction: &Interaction, data: CommandData) -> Res
             Ok(command) => config::run(&context, command).await,
             Err(error) => unreadable(&context, &name, error).await,
         },
+        "ban" | "unban" | "mute" | "unmute" | "warn" | "modlogs" | "whois" | "modconfig" => {
+            moderation::run(&context, &name, input).await
+        }
         unknown => {
             context.reply.send_now(help::unknown_command(app, unknown), Visibility::Private).await
         }

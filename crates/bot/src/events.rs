@@ -111,8 +111,8 @@ async fn on_mention(app: &App, message: &Message) -> Result<()> {
         .create_message(message.channel_id)
         .reply(message.id)
         .fail_if_not_exists(false)
-        .components(&card)
         .flags(MessageFlags::IS_COMPONENTS_V2)
+        .components(&card)
         .allowed_mentions(Some(&AllowedMentions::default()))
         .await?;
     Ok(())

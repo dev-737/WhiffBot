@@ -1,5 +1,6 @@
 pub mod clan_cards;
 pub mod errors;
+pub mod moderation_cards;
 
 use twilight_model::channel::message::EmojiReactionType;
 use twilight_model::channel::message::component::{

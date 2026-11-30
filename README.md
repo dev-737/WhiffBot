@@ -6,7 +6,8 @@ Our server's in-house Discord bot. It's built to hold many features (utility, fu
 
 | Module | Status | Commands |
 | --- | --- | --- |
-| General | Ready | `/help` |
+| General | Ready | `/help`, `/whois` |
+| Moderation | Ready | `/warn`, `/mute`, `/unmute`, `/ban`, `/unban`, `/modlogs`, `/modconfig` |
 | Clans | Ready | `/clan`, `/clanstaff`, `/clanconfig` |
 
 ### General
@@ -18,6 +19,15 @@ Our server's in-house Discord bot. It's built to hold many features (utility, fu
 3. **A guide page for each command**, with an example, who can use it, and links to the commands you'd likely use next.
 
 The home page suggests commands based on your situation. Mistyped commands and plain `@bot` mentions get "did you mean" suggestions.
+
+`/whois` shows someone's account age, join date, roles and clan. Moderators also see a short summary of their record.
+
+### Moderation
+
+- **Actions:** `/warn`, `/mute` (a Discord timeout of up to 28 days, written like `1h30m`), `/unmute`, `/ban` (works on people who already left, and can wipe their recent messages) and `/unban`.
+- **Cases:** every action becomes a numbered case per server. `/modlogs` pages through someone's history.
+- **Safety checks:** nobody can act on themselves, the bot, the server owner, or anyone whose highest role is at or above theirs or the bot's.
+- **Notices:** the person is told by DM when their DMs are open, the channel sees a short announcement, and `/modconfig logs` picks a channel that gets a full record of each case.
 
 ### Clans
 
@@ -66,6 +76,7 @@ Members create and run clans, and each clan gets a Discord role of its own.
 2. Under **Bot → Privileged Gateway Intents**, turn on **Server Members Intent**. The bot needs it to notice members leaving and roles being edited.
 3. Invite the bot with the `bot` and `applications.commands` scopes and these permissions:
    - **Manage Roles**
+   - **Ban Members** and **Timeout Members**, for moderation
    - **View Channels**
    - **Send Messages**
    - **Read Message History**
