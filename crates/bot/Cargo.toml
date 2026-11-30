@@ -1,0 +1,32 @@
+[package]
+name = "interutils-bot"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "interutils"
+path = "src/main.rs"
+
+[dependencies]
+interutils-core.workspace = true
+tokio.workspace = true
+sqlx.workspace = true
+chrono.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+serde_json.workspace = true
+twilight-gateway = "0.18"
+twilight-http = "0.18"
+twilight-model = "0.18"
+twilight-interactions = "0.18"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+base64 = "0.23"
+strsim = "0.11"
+anyhow = "1"
+dotenvy = "0.15"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[lints]
+workspace = true

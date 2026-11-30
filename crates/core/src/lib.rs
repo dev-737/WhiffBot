@@ -1,0 +1,27 @@
+macro_rules! trusted_sql {
+    ($($format:tt)*) => {
+        sqlx::AssertSqlSafe(format!($($format)*))
+    };
+}
+
+pub mod audit;
+pub mod clans;
+pub mod error;
+pub mod model;
+pub mod naming;
+pub mod rate_limit;
+pub mod roles;
+pub mod schema_version;
+pub mod settings;
+
+pub use clans::{ClanResult, ClanService, Departure, ProfileChanges, RoleRepair};
+pub use error::ClanError;
+pub use model::{Actor, Clan, ClanMember, ClanSummary, Invite, JoinRequest, Membership, Rank};
+
+pub async fn connect(database_url: &str) -> sqlx::Result<sqlx::PgPool> {
+    sqlx::postgres::PgPoolOptions::new()
+        .max_connections(10)
+        .acquire_timeout(std::time::Duration::from_secs(5))
+        .connect(database_url)
+        .await
+}
