@@ -1,15 +1,17 @@
 use anyhow::Result;
 use interutils_core::Rank;
 use twilight_model::application::command::CommandOptionChoice;
-use twilight_model::channel::message::component::Component;
+use twilight_model::channel::message::component::{Component, SelectMenu};
 
-use crate::commands::catalog::{self, Audience, Category, Guide};
+use crate::commands::catalog::{self, Audience, Category, Guide, Module};
 use crate::commands::definitions::HelpCommand;
 use crate::commands::{Context, choice};
 use crate::custom_id::ComponentAction;
 use crate::reply::Visibility;
 use crate::state::App;
 use crate::ui::{Card, Tone, menu_option, secondary, select_menu, with_emoji};
+
+const PICKS_SHOWN: usize = 3;
 
 pub async fn run(context: &Context<'_>, command: HelpCommand) -> Result<()> {
     context.reply.think(Visibility::Private).await?;
@@ -18,173 +20,221 @@ pub async fn run(context: &Context<'_>, command: HelpCommand) -> Result<()> {
             Some(guide) => command_page(context.app, guide),
             None => unknown_command(context.app, wanted),
         },
-        None => home(context).await,
+        None => home(context.app, Some(standing(context).await)),
     };
     context.reply.show(page).await
 }
 
-struct Standing {
+pub struct Standing {
     rank: Option<Rank>,
     clan_name: Option<String>,
-    is_staff: bool,
-    is_admin: bool,
 }
 
-async fn standing(context: &Context<'_>) -> Standing {
+pub async fn standing(context: &Context<'_>) -> Standing {
     let actor = &context.actor;
     let membership = context.app.clans.membership_of(actor.guild_id, actor.user_id).await.ok().flatten();
-    let is_staff = match context.app.clans.settings().for_guild(actor.guild_id).await {
-        Ok(settings) => settings.treats_as_staff(actor),
-        Err(_) => actor.can_manage_server,
-    };
     Standing {
         rank: membership.as_ref().map(|membership| membership.rank),
         clan_name: membership.map(|membership| membership.clan.name),
-        is_staff,
-        is_admin: actor.can_manage_server,
     }
 }
 
-fn suggested_for(standing: &Standing) -> (String, &'static [&'static str]) {
-    match (standing.rank, &standing.clan_name) {
-        (Some(Rank::Leader), Some(name)) => (
-            format!("You lead **{name}**. Grow it, give it a look, and share the work with managers."),
-            &["clan invite", "clan requests", "clan color", "clan promote"],
-        ),
-        (Some(Rank::Manager), Some(name)) => (
-            format!("You're a manager of **{name}**. You can bring new people in and keep the roster tidy."),
-            &["clan invite", "clan requests", "clan kick", "clan info"],
-        ),
-        (Some(_), Some(name)) => (
-            format!("You're a member of **{name}**."),
-            &["clan info", "clan list", "clan leave"],
-        ),
-        _ => (
-            "You're not in a clan yet. Look around, ask to join one, or start your own.".into(),
-            &["clan list", "clan join", "clan invites", "clan create"],
-        ),
-    }
-}
-
-fn visible_categories(standing: &Standing) -> impl Iterator<Item = Category> + '_ {
-    Category::ALL.into_iter().filter(|category| match category {
-        Category::Staff => standing.is_staff,
-        Category::Setup => standing.is_admin,
-        _ => true,
-    })
-}
-
-fn category_menu(categories: impl Iterator<Item = Category>, current: Option<Category>) -> twilight_model::channel::message::component::SelectMenu {
-    let options = categories
-        .map(|category| {
-            menu_option(category.title(), category.key(), category.blurb(), category.emoji(), Some(category) == current)
-        })
-        .collect();
-    select_menu(ComponentAction::HelpCategory(String::new()).encode(), "Browse a topic…", options)
-}
-
-pub async fn home(context: &Context<'_>) -> Vec<Component> {
-    let standing = standing(context).await;
-    let (situation, suggestions) = suggested_for(&standing);
-    let app = context.app;
-
-    let mut card = Card::new(Tone::Brand)
-        .title("🧭 Clan guide")
-        .text(
-            "Clans are groups with their own role. A **leader** runs each clan, **managers** help recruit, \
-             and everyone else is a **member**. Nobody can be added to a clan without saying yes.",
-        )
-        .divider()
-        .heading("For you")
-        .text(situation);
-    for path in suggestions {
-        if let Some(guide) = catalog::guide(path) {
-            card = card.with_button(
-                format!("{} · {}", app.mention(guide.path), guide.summary),
-                secondary("Explain", ComponentAction::HelpCommand(guide.path.into()).encode()),
-            );
+impl Standing {
+    fn describe(&self) -> String {
+        match (self.rank, &self.clan_name) {
+            (Some(Rank::Leader), Some(name)) => format!("👑 You lead **{name}**."),
+            (Some(Rank::Manager), Some(name)) => format!("🛠️ You're a manager in **{name}**."),
+            (Some(_), Some(name)) => format!("🛡️ You're a member of **{name}**."),
+            _ => "🔎 You're not in a clan yet.".into(),
         }
     }
-    card.divider()
-        .heading("Topics")
-        .text(
-            visible_categories(&standing)
-                .map(|category| format!("{} **{}** · {}", category.emoji(), category.title(), category.blurb()))
-                .collect::<Vec<_>>()
-                .join("\n"),
+
+    fn picks(&self) -> &'static [&'static str] {
+        match self.rank {
+            Some(Rank::Leader) => &["clan invite", "clan color", "clan promote"],
+            Some(Rank::Manager) => &["clan invite", "clan requests", "clan info"],
+            Some(Rank::Member) => &["clan info", "clan list", "clan leave"],
+            None => &["clan list", "clan join", "clan create"],
+        }
+    }
+}
+
+fn audience_line(audience: Audience) -> String {
+    match audience {
+        Audience::Everyone => "🌐 Anyone".into(),
+        audience => format!("🔑 {}", audience.label()),
+    }
+}
+
+fn guide_button(guide: &Guide) -> twilight_model::channel::message::component::Button {
+    with_emoji(secondary("Guide", ComponentAction::HelpCommand(guide.path.into()).encode()), "📖")
+}
+
+fn guide_row(app: &App, guide: &Guide) -> String {
+    format!("**{}**\n-# {}", app.mention(guide.path), guide.summary)
+}
+
+fn topic_menu(current: Option<Category>) -> SelectMenu {
+    let options = Category::ALL
+        .into_iter()
+        .map(|category| {
+            let description = format!("{} · {}", category.module().title(), category.blurb());
+            menu_option(category.title(), category.key(), &description, category.emoji(), Some(category) == current)
+        })
+        .collect();
+    select_menu(ComponentAction::HelpCategory(String::new()).encode(), "Jump to a topic…", options)
+}
+
+fn breadcrumb(trail: &[(&str, &str)]) -> String {
+    let mut parts = vec!["🧭 Help".to_owned()];
+    parts.extend(trail.iter().map(|(emoji, title)| format!("{emoji} {title}")));
+    format!("-# {}", parts.join("  ›  "))
+}
+
+pub fn home(app: &App, standing: Option<Standing>) -> Vec<Component> {
+    let mut card = Card::new(Tone::Brand)
+        .with_thumbnail(
+            format!(
+                "# {}\nYour server's in-house bot.\n-# Pick a module below, or jump straight to a command with {}.",
+                app.bot_name,
+                app.mention("help")
+            ),
+            &app.bot_avatar_url,
         )
-        .menu(category_menu(visible_categories(&standing), None))
-        .footnote("Tip: /help command:<name> jumps straight to a command.")
+        .wide_divider();
+
+    if let Some(standing) = standing {
+        card = card.text(format!("### ✨ Picked for you\n-# {}", standing.describe()));
+        for guide in standing.picks().iter().filter_map(|path| catalog::guide(path)).take(PICKS_SHOWN) {
+            card = card.with_button(guide_row(app, guide), guide_button(guide));
+        }
+        card = card.wide_divider();
+    }
+
+    card = card.text("### 🧩 Modules");
+    for module in Module::ALL {
+        let commands: usize = module.categories().map(Category::guide_count).sum();
+        card = card.with_button(
+            format!("{} **{}**  ·  {commands} commands\n-# {}", module.emoji(), module.title(), module.tagline()),
+            with_emoji(secondary("Open", ComponentAction::HelpModule(module.key().into()).encode()), module.emoji()),
+        );
+    }
+
+    card.space()
+        .menu(topic_menu(None))
+        .footnote(format!("Tip: mention me with a command name, like `@{} clan invite`.", app.bot_name))
+        .build()
+}
+
+fn module_intro(module: Module) -> &'static str {
+    match module {
+        Module::General => "The basics that work everywhere in the server.",
+        Module::Clans => {
+            "Clans are groups with a role of their own, kept in sync by the bot.\n\n\
+             👑 **Leader** runs the clan, one per clan\n\
+             🛠️ **Managers** invite people and review join requests\n\
+             👤 **Members** everyone else\n\
+             -# Nobody is added to a clan without saying yes, by accepting an invite or having a request approved."
+        }
+    }
+}
+
+pub fn module_page(module: Module) -> Vec<Component> {
+    let mut card = Card::new(Tone::Brand)
+        .text(format!("{}\n## {} {}\n{}", breadcrumb(&[]), module.emoji(), module.title(), module_intro(module)))
+        .wide_divider()
+        .text("### 📚 Topics");
+    for category in module.categories() {
+        card = card.with_button(
+            format!("{} **{}**  ·  {} commands\n-# {}", category.emoji(), category.title(), category.guide_count(), category.blurb()),
+            secondary("Open", ComponentAction::HelpCategory(category.key().into()).encode()),
+        );
+    }
+    card.space()
+        .menu(topic_menu(None))
+        .buttons([with_emoji(secondary("Home", ComponentAction::HelpHome.encode()), "🧭")])
         .build()
 }
 
 pub fn category_page(app: &App, category: Category) -> Vec<Component> {
+    let module = category.module();
     let mut card = Card::new(Tone::Brand)
-        .title(format!("{} {}", category.emoji(), category.title()))
-        .text(category.blurb())
-        .divider();
+        .text(format!(
+            "{}\n## {} {}\n-# {}",
+            breadcrumb(&[(module.emoji(), module.title())]),
+            category.emoji(),
+            category.title(),
+            category.blurb()
+        ))
+        .wide_divider();
     for guide in catalog::guides_in(category) {
         card = card.with_button(
-            format!("{}\n-# {} · {}", app.mention(guide.path), guide.summary, guide.audience.label()),
-            secondary("Explain", ComponentAction::HelpCommand(guide.path.into()).encode()),
+            format!("**{}**\n{}\n-# {}", app.mention(guide.path), guide.summary, audience_line(guide.audience)),
+            guide_button(guide),
         );
     }
-    card.menu(category_menu(Category::ALL.into_iter(), Some(category)))
-        .buttons([with_emoji(secondary("Guide home", ComponentAction::HelpHome.encode()), "🧭")])
+    card.space()
+        .menu(topic_menu(Some(category)))
+        .buttons([
+            with_emoji(secondary(module.title(), ComponentAction::HelpModule(module.key().into()).encode()), module.emoji()),
+            with_emoji(secondary("Home", ComponentAction::HelpHome.encode()), "🧭"),
+        ])
         .build()
 }
 
 pub fn command_page(app: &App, guide: &Guide) -> Vec<Component> {
-    let who = match guide.audience {
-        Audience::Everyone => "Anyone in the server can use this.".to_owned(),
-        audience => format!("Only for **{}**.", audience.label().to_lowercase()),
-    };
+    let category = guide.category;
+    let module = category.module();
     let mut card = Card::new(Tone::Info)
-        .title(format!("/{}", guide.path))
-        .text(format!("**{}**\n{}", guide.summary, guide.explanation))
+        .text(format!(
+            "{}\n## {}\n{}",
+            breadcrumb(&[(module.emoji(), module.title()), (category.emoji(), category.title())]),
+            app.mention(guide.path),
+            guide.summary
+        ))
         .divider()
-        .text(format!("👤 {who}\n⌨️ `{}`\n▶️ Run it: {}", guide.usage, app.mention(guide.path)));
+        .text(guide.explanation)
+        .text(format!(
+            "### ⌨️ Example\n```\n{}\n```\n### 🔑 Who can use it\n{}",
+            guide.usage,
+            guide.audience.label()
+        ));
 
     let related: Vec<&Guide> = guide.related.iter().filter_map(|path| catalog::guide(path)).collect();
     if !related.is_empty() {
-        card = card.divider().heading("Next steps").text(
-            related.iter().map(|next| format!("{} · {}", app.mention(next.path), next.summary)).collect::<Vec<_>>().join("\n"),
-        );
+        card = card.wide_divider().text("### ➡️ Next steps");
+        for next in related {
+            card = card.with_button(guide_row(app, next), guide_button(next));
+        }
     }
 
-    let mut buttons: Vec<_> = related
-        .iter()
-        .take(3)
-        .map(|next| secondary(format!("/{}", next.path), ComponentAction::HelpCommand(next.path.into()).encode()))
-        .collect();
-    buttons.push(with_emoji(
-        secondary(guide.category.title(), ComponentAction::HelpCategory(guide.category.key().into()).encode()),
-        guide.category.emoji(),
-    ));
-    buttons.push(with_emoji(secondary("Guide home", ComponentAction::HelpHome.encode()), "🧭"));
-    card.buttons(buttons).build()
+    card.space()
+        .buttons([
+            with_emoji(secondary(category.title(), ComponentAction::HelpCategory(category.key().into()).encode()), "◀️"),
+            with_emoji(secondary(module.title(), ComponentAction::HelpModule(module.key().into()).encode()), module.emoji()),
+            with_emoji(secondary("Home", ComponentAction::HelpHome.encode()), "🧭"),
+        ])
+        .build()
 }
 
 pub fn unknown_command(app: &App, typed: &str) -> Vec<Component> {
     let typed = catalog::tidy_query(typed);
     let guesses = catalog::closest(&typed, 3);
-    let mut card = Card::new(Tone::Warning).title("🤔 I don't know that one");
+    let mut card = Card::new(Tone::Warning);
     card = if typed.is_empty() {
-        card.text("That command didn't come through. Here's where to start.")
+        card.text("## 👋 Need a hand?\n-# Open the guide to see everything I can do.")
+    } else if guesses.is_empty() {
+        card.text(format!("## 🤔 There's no `/{typed}`\n-# Open the guide to see everything I can do."))
     } else {
-        card.text(format!("There's no `/{typed}` command."))
+        card.text(format!("## 🤔 There's no `/{typed}`\n-# Did you mean one of these?"))
     };
     if !guesses.is_empty() {
-        card = card.heading("Did you mean").text(
-            guesses.iter().map(|guess| format!("{} · {}", app.mention(guess.path), guess.summary)).collect::<Vec<_>>().join("\n"),
-        );
+        card = card.divider();
+        for guess in guesses {
+            card = card.with_button(guide_row(app, guess), guide_button(guess));
+        }
     }
-    let mut buttons: Vec<_> = guesses
-        .iter()
-        .map(|guess| secondary(format!("/{}", guess.path), ComponentAction::HelpCommand(guess.path.into()).encode()))
-        .collect();
-    buttons.push(with_emoji(secondary("Open the guide", ComponentAction::HelpHome.encode()), "🧭"));
-    card.buttons(buttons).build()
+    card.space().buttons([with_emoji(secondary("Open the guide", ComponentAction::HelpHome.encode()), "🧭")]).build()
 }
 
 pub fn suggestions(typed: &str) -> Vec<CommandOptionChoice> {

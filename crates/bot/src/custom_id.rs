@@ -3,6 +3,7 @@ use interutils_core::model::ClanId;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ComponentAction {
     HelpHome,
+    HelpModule(String),
     HelpCategory(String),
     HelpCommand(String),
     AcceptInvite(i64),
@@ -23,6 +24,7 @@ impl ComponentAction {
     pub fn encode(&self) -> String {
         match self {
             ComponentAction::HelpHome => "help:home".into(),
+            ComponentAction::HelpModule(key) => format!("help:module:{key}"),
             ComponentAction::HelpCategory(key) if key.is_empty() => "help:category".into(),
             ComponentAction::HelpCategory(key) => format!("help:category:{key}"),
             ComponentAction::HelpCommand(path) => format!("help:command:{}", path.replace(' ', ".")),
@@ -50,6 +52,7 @@ impl ComponentAction {
 
         Some(match (area, verb) {
             ("help", "home") => ComponentAction::HelpHome,
+            ("help", "module") => ComponentAction::HelpModule(argument?.into()),
             ("help", "category") => ComponentAction::HelpCategory(argument.unwrap_or_default().into()),
             ("help", "command") => ComponentAction::HelpCommand(argument?.replace('.', " ")),
             ("invite", "accept") => ComponentAction::AcceptInvite(number()?),

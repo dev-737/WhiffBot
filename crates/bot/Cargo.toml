@@ -1,5 +1,6 @@
 [package]
 name = "interutils-bot"
+description = "InterUtils, the in-house Discord bot for our server"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

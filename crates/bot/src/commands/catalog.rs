@@ -26,8 +26,55 @@ impl Audience {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Module {
+    General,
+    Clans,
+}
+
+impl Module {
+    pub const ALL: [Module; 2] = [Module::General, Module::Clans];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Module::General => "general",
+            Module::Clans => "clans",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Module> {
+        Self::ALL.into_iter().find(|module| module.key() == key)
+    }
+
+    pub const fn title(self) -> &'static str {
+        match self {
+            Module::General => "General",
+            Module::Clans => "Clans",
+        }
+    }
+
+    pub const fn emoji(self) -> &'static str {
+        match self {
+            Module::General => "🧰",
+            Module::Clans => "🛡️",
+        }
+    }
+
+    pub const fn tagline(self) -> &'static str {
+        match self {
+            Module::General => "Everyday commands, starting with this guide.",
+            Module::Clans => "Start a clan, recruit people and give it a role of its own.",
+        }
+    }
+
+    pub fn categories(self) -> impl Iterator<Item = Category> {
+        Category::ALL.into_iter().filter(move |category| category.module() == self)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Category {
-    GettingStarted,
+    Basics,
+    FindingAClan,
     YourClan,
     Recruiting,
     Leading,
@@ -37,8 +84,9 @@ pub enum Category {
 }
 
 impl Category {
-    pub const ALL: [Category; 7] = [
-        Category::GettingStarted,
+    pub const ALL: [Category; 8] = [
+        Category::Basics,
+        Category::FindingAClan,
         Category::YourClan,
         Category::Recruiting,
         Category::Leading,
@@ -47,9 +95,17 @@ impl Category {
         Category::Setup,
     ];
 
+    pub const fn module(self) -> Module {
+        match self {
+            Category::Basics => Module::General,
+            _ => Module::Clans,
+        }
+    }
+
     pub const fn key(self) -> &'static str {
         match self {
-            Category::GettingStarted => "start",
+            Category::Basics => "basics",
+            Category::FindingAClan => "find",
             Category::YourClan => "clan",
             Category::Recruiting => "recruit",
             Category::Leading => "lead",
@@ -65,7 +121,8 @@ impl Category {
 
     pub const fn title(self) -> &'static str {
         match self {
-            Category::GettingStarted => "Getting started",
+            Category::Basics => "Basics",
+            Category::FindingAClan => "Finding a clan",
             Category::YourClan => "Your clan",
             Category::Recruiting => "Recruiting",
             Category::Leading => "Leading",
@@ -77,8 +134,9 @@ impl Category {
 
     pub const fn emoji(self) -> &'static str {
         match self {
-            Category::GettingStarted => "🧭",
-            Category::YourClan => "🛡️",
+            Category::Basics => "🧭",
+            Category::FindingAClan => "🔎",
+            Category::YourClan => "🏠",
             Category::Recruiting => "📨",
             Category::Leading => "👑",
             Category::Customizing => "🎨",
@@ -89,14 +147,19 @@ impl Category {
 
     pub const fn blurb(self) -> &'static str {
         match self {
-            Category::GettingStarted => "Find a clan, join one, or start your own.",
+            Category::Basics => "Find your way around the bot.",
+            Category::FindingAClan => "Browse clans, ask to join one, or start your own.",
             Category::YourClan => "Check on your clan or leave it.",
             Category::Recruiting => "Invite people and review join requests.",
             Category::Leading => "Manage ranks, hand over leadership, or disband.",
             Category::Customizing => "Name, color, gradient, icon and profile.",
             Category::Staff => "Moderate any clan and read the audit log.",
-            Category::Setup => "Roles, limits, cooldowns and filters for this server.",
+            Category::Setup => "Roles, limits, cooldowns and name filters.",
         }
+    }
+
+    pub fn guide_count(self) -> usize {
+        guides_in(self).count()
     }
 }
 
@@ -113,17 +176,17 @@ pub struct Guide {
 pub static GUIDES: &[Guide] = &[
     Guide {
         path: "help",
-        category: Category::GettingStarted,
+        category: Category::Basics,
         audience: Audience::Everyone,
         summary: "Open this guide, or explain one command.",
         usage: "/help command:clan invite",
-        explanation: "Start typing a command name and pick it from the list to get its full guide, \
-                      including who can use it and what to do next.",
+        explanation: "Start typing a command name and pick it from the list to jump straight to its \
+                      guide. You can also mention the bot with a command name, like `@bot clan invite`.",
         related: &["clan list", "clan create"],
     },
     Guide {
         path: "clan list",
-        category: Category::GettingStarted,
+        category: Category::FindingAClan,
         audience: Audience::Everyone,
         summary: "Browse every clan in the server.",
         usage: "/clan list page:2",
@@ -132,7 +195,7 @@ pub static GUIDES: &[Guide] = &[
     },
     Guide {
         path: "clan info",
-        category: Category::GettingStarted,
+        category: Category::FindingAClan,
         audience: Audience::Everyone,
         summary: "See a clan's profile, leader and members.",
         usage: "/clan info clan:Night Owls",
@@ -141,7 +204,7 @@ pub static GUIDES: &[Guide] = &[
     },
     Guide {
         path: "clan join",
-        category: Category::GettingStarted,
+        category: Category::FindingAClan,
         audience: Audience::Everyone,
         summary: "Ask a clan to let you in.",
         usage: "/clan join clan:Night Owls",
@@ -151,7 +214,7 @@ pub static GUIDES: &[Guide] = &[
     },
     Guide {
         path: "clan invites",
-        category: Category::GettingStarted,
+        category: Category::FindingAClan,
         audience: Audience::Everyone,
         summary: "See your pending invites, or stop clans from inviting you.",
         usage: "/clan invites allow:False",
@@ -161,7 +224,7 @@ pub static GUIDES: &[Guide] = &[
     },
     Guide {
         path: "clan create",
-        category: Category::GettingStarted,
+        category: Category::FindingAClan,
         audience: Audience::Everyone,
         summary: "Start a new clan and become its leader.",
         usage: "/clan create name:Night Owls",

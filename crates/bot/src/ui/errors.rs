@@ -98,10 +98,8 @@ pub fn clan_error_card(app: &App, error: &ClanError) -> Vec<Component> {
         tracing::warn!(%source, "Discord refused a clan change");
     }
     let step = next_step(app, error);
-    let mut card = Card::new(Tone::Danger).title("That didn't work").text(error.to_string());
-    if !step.hint.is_empty() {
-        card = card.footnote(step.hint);
-    }
+    let hint = if step.hint.is_empty() { String::new() } else { format!("\n-# 💡 {}", step.hint) };
+    let mut card = Card::new(Tone::Danger).text(format!("### ❌ That didn't work\n{error}{hint}"));
     if let Some(command) = step.command {
         card = card.buttons([with_emoji(
             secondary(format!("Help: /{command}"), ComponentAction::HelpCommand(command.into()).encode()),
@@ -112,7 +110,7 @@ pub fn clan_error_card(app: &App, error: &ClanError) -> Vec<Component> {
 }
 
 pub fn problem_card(title: &str, explanation: impl Into<String>, help_for: Option<&str>) -> Vec<Component> {
-    let mut card = Card::new(Tone::Warning).title(title).text(explanation);
+    let mut card = Card::new(Tone::Warning).text(format!("### ⚠️ {title}\n{}", explanation.into()));
     if let Some(command) = help_for {
         card = card.buttons([with_emoji(
             secondary(format!("Help: /{command}"), ComponentAction::HelpCommand(command.into()).encode()),
@@ -125,15 +123,13 @@ pub fn problem_card(title: &str, explanation: impl Into<String>, help_for: Optio
 pub fn slow_down_card(wait: Duration) -> Vec<Component> {
     let seconds = wait.as_secs().max(1);
     Card::new(Tone::Warning)
-        .title("Slow down a little")
-        .text(format!("You're going a bit fast. Try again in **{seconds}s**."))
+        .text(format!("### ⏱️ Slow down a little\nYou're going a bit fast. Try again in **{seconds}s**."))
         .build()
 }
 
 pub fn unexpected_card() -> Vec<Component> {
     Card::new(Tone::Danger)
-        .title("Something went wrong")
-        .text("That didn't go through. Please try again in a moment.")
+        .text("### 💥 Something went wrong\nThat didn't go through. Please try again in a moment.")
         .buttons([with_emoji(secondary("Open help", ComponentAction::HelpHome.encode()), "🧭")])
         .build()
 }

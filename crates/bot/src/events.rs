@@ -99,10 +99,13 @@ async fn on_mention(app: &App, message: &Message) -> Result<()> {
     }
     let asked = message.content.replace(&plain_mention, " ").replace(&nickname_mention, " ");
     let asked = catalog::tidy_query(&asked);
-    let wanted = if asked.is_empty() { "help" } else { asked.as_str() };
-    let card = match catalog::guide(wanted) {
-        Some(guide) => help::command_page(app, guide),
-        None => help::unknown_command(app, wanted),
+    let card = if asked.is_empty() {
+        help::home(app, None)
+    } else {
+        match catalog::guide(&asked) {
+            Some(guide) => help::command_page(app, guide),
+            None => help::unknown_command(app, &asked),
+        }
     };
     app.http
         .create_message(message.channel_id)

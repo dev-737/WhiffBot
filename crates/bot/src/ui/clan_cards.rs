@@ -4,11 +4,13 @@ use interutils_core::settings::GuildSettings;
 use interutils_core::{Clan, ClanMember, ClanSummary, Invite, JoinRequest, Rank};
 use twilight_model::channel::message::component::Component;
 
+use crate::commands::catalog;
 use crate::custom_id::ComponentAction;
 use crate::state::App;
 use crate::ui::{Card, Tone, danger, disabled, hex, primary, secondary, success, truncate, with_emoji};
 
 const MEMBERS_SHOWN: usize = 40;
+const CLAN_CREATED_GIF: &str = "https://i.pinimg.com/originals/c7/34/23/c73423c66887eaac133f6451853e0672.gif";
 const INVITES_SHOWN: usize = 6;
 const BLOCKED_WORDS_SHOWN: usize = 30;
 pub const CLANS_PER_PAGE: i64 = 6;
@@ -43,33 +45,36 @@ pub fn clan_profile(view: ProfileView<'_>) -> Vec<Component> {
         view.roster.iter().filter(|member| member.rank == Rank::Manager).map(|member| user(member.user_id)).collect();
     let members: Vec<&ClanMember> = view.roster.iter().filter(|member| member.rank == Rank::Member).collect();
 
-    let mut card = Card::new(Tone::Brand).accent(clan.primary_color).title(format!("🛡️ {}", clan.name));
+    let mut card = Card::new(Tone::Brand).accent(clan.primary_color).text(format!(
+        "# 🛡️ {}\n-# <@&{}>  ·  founded <t:{}:D>",
+        clan.name,
+        clan.role_id,
+        clan.created_at.timestamp()
+    ));
     if let Some(description) = &clan.description {
         card = card.text(format!("> {}", description.replace('\n', "\n> ")));
     }
-    card = card
-        .text(format!(
-            "👑 **Leader** {}\n👥 **Members** {}/{}\n📬 **Join requests** {}\n🎨 **Color** {} · **Role** <@&{}>",
-            leader.map(|leader| user(leader.user_id)).unwrap_or_else(|| "Nobody yet".into()),
-            view.roster.len(),
-            view.max_members,
-            if clan.recruiting { "Open" } else { "Closed" },
-            color_description(clan),
-            clan.role_id,
-        ))
-        .divider();
+    card = card.wide_divider().text(format!(
+        "👑 **Leader**  {}\n👥 **Members**  {} / {}\n📬 **Join requests**  {}\n🎨 **Color**  {}",
+        leader.map(|leader| user(leader.user_id)).unwrap_or_else(|| "Nobody yet".into()),
+        view.roster.len(),
+        view.max_members,
+        if clan.recruiting { "🟢 Open" } else { "⚪ Closed" },
+        color_description(clan),
+    ));
 
+    if !managers.is_empty() || !members.is_empty() {
+        card = card.wide_divider();
+    }
     if !managers.is_empty() {
-        card = card.heading(format!("Managers · {}", managers.len())).text(managers.join(" "));
+        card = card.text(format!("### 🛠️ Managers  ·  {}\n{}", managers.len(), managers.join("  ")));
     }
     if !members.is_empty() {
         let shown: Vec<String> = members.iter().take(MEMBERS_SHOWN).map(|member| user(member.user_id)).collect();
         let hidden = members.len().saturating_sub(MEMBERS_SHOWN);
-        let more = if hidden > 0 { format!(" and {hidden} more") } else { String::new() };
-        card = card.heading(format!("Members · {}", members.len())).text(format!("{}{more}", shown.join(" ")));
+        let more = if hidden > 0 { format!("\n-# and {hidden} more") } else { String::new() };
+        card = card.text(format!("### 👤 Members  ·  {}\n{}{more}", members.len(), shown.join("  ")));
     }
-
-    card = card.footnote(format!("Founded <t:{}:D>", clan.created_at.timestamp()));
 
     let mut buttons = Vec::new();
     if view.viewer_can_ask_to_join && clan.recruiting {
@@ -77,7 +82,35 @@ pub fn clan_profile(view: ProfileView<'_>) -> Vec<Component> {
     }
     buttons.push(with_emoji(secondary("All clans", ComponentAction::ClanListPage(0).encode()), "📜"));
     buttons.push(with_emoji(secondary("Help", ComponentAction::HelpCommand("clan info".into()).encode()), "📖"));
-    card.buttons(buttons).build()
+    card.space().buttons(buttons).build()
+}
+
+pub fn clan_created(app: &App, clan: &Clan) -> Vec<Component> {
+    Card::new(Tone::Success)
+        .text(format!(
+            "## 🛡️ {} is born\nYou're the leader of **{}** and wear its role <@&{}>.",
+            clan.name, clan.name, clan.role_id
+        ))
+        .gif(CLAN_CREATED_GIF, "A celebration for the new clan")
+        .wide_divider()
+        .text("### ➡️ Next steps")
+        .with_button(
+            format!("**{}**\n-# Bring your first members in.", app.mention("clan invite")),
+            guide_button("clan invite"),
+        )
+        .with_button(
+            format!("**{}**\n-# Pick a color, or a gradient if the server supports it.", app.mention("clan color")),
+            guide_button("clan color"),
+        )
+        .with_button(
+            format!("**{}**\n-# Tell everyone what you're about.", app.mention("clan profile")),
+            guide_button("clan profile"),
+        )
+        .build()
+}
+
+fn guide_button(path: &str) -> twilight_model::channel::message::component::Button {
+    with_emoji(secondary("Guide", ComponentAction::HelpCommand(path.into()).encode()), "📖")
 }
 
 pub fn clan_list(app: &App, summaries: &[ClanSummary], page: i64, total: i64) -> Vec<Component> {
@@ -210,15 +243,19 @@ pub fn join_request_sent(request: &JoinRequest) -> Vec<Component> {
 }
 
 pub fn notice(tone: Tone, title: &str, body: impl Into<String>) -> Vec<Component> {
-    Card::new(tone).title(title).text(body).build()
+    Card::new(tone).text(format!("### {title}\n{}", body.into())).build()
 }
 
-pub fn notice_with_next(tone: Tone, title: &str, body: impl Into<String>, next_steps: &[&str]) -> Vec<Component> {
-    let buttons = next_steps
-        .iter()
-        .take(4)
-        .map(|path| secondary(format!("/{path}"), ComponentAction::HelpCommand((*path).into()).encode()));
-    Card::new(tone).title(title).text(body).footnote("What's next?").buttons(buttons).build()
+pub fn notice_with_next(app: &App, tone: Tone, title: &str, body: impl Into<String>, next_steps: &[&str]) -> Vec<Component> {
+    let mut card = Card::new(tone).text(format!("### {title}\n{}", body.into()));
+    let steps: Vec<_> = next_steps.iter().filter_map(|path| catalog::guide(path)).take(3).collect();
+    if !steps.is_empty() {
+        card = card.divider().text("-# ➡️ What's next");
+        for step in steps {
+            card = card.with_button(format!("**{}**\n-# {}", app.mention(step.path), step.summary), guide_button(step.path));
+        }
+    }
+    card.build()
 }
 
 pub fn disband_confirmation(clan: &Clan, member_count: usize) -> Vec<Component> {
@@ -235,12 +272,12 @@ pub fn disband_confirmation(clan: &Clan, member_count: usize) -> Vec<Component> 
 }
 
 pub fn settings_overview(settings: &GuildSettings, headline: Option<&str>) -> Vec<Component> {
-    let role = |role_id: Option<u64>| role_id.map(|id| format!("<@&{id}>")).unwrap_or_else(|| "Not set".into());
+    let role = |role_id: Option<u64>| role_id.map(|id| format!("<@&{id}>")).unwrap_or_else(|| "`not set`".into());
     let hours = |minutes: i32| {
         if minutes % 60 == 0 { format!("{}h", minutes / 60) } else { format!("{minutes}m") }
     };
     let words = if settings.blocked_words.is_empty() {
-        "None".into()
+        "-# No extra words. Staff and system words are always blocked.".into()
     } else {
         let shown: Vec<String> =
             settings.blocked_words.iter().take(BLOCKED_WORDS_SHOWN).map(|word| format!("||{word}||")).collect();
@@ -248,31 +285,37 @@ pub fn settings_overview(settings: &GuildSettings, headline: Option<&str>) -> Ve
         let more = if hidden > 0 { format!(" and {hidden} more") } else { String::new() };
         format!("{}{more}", shown.join(", "))
     };
-    let mut card = Card::new(Tone::Neutral).title("⚙️ Clan settings");
+
+    let mut card = Card::new(Tone::Neutral).text("## ⚙️ Clan settings");
     if let Some(headline) = headline {
-        card = card.text(format!("✅ {headline}")).divider();
+        card = card.text(format!("-# ✅ {headline}"));
     }
-    card = card.text(format!(
-        "**Creator role** {}\n**Staff role** {}\n**Anchor role** {}\n**Log channel** {}",
-        role(settings.creator_role_id),
-        role(settings.staff_role_id),
-        role(settings.anchor_role_id),
-        settings.log_channel_id.map(|id| format!("<#{id}>")).unwrap_or_else(|| "Not set".into()),
-    ));
-    card = card.divider().text(format!(
-        "**Members per clan** {}\n**Managers per clan** {}\n**Clans in server** {}\n**Invite lifetime** {}\n\
-         **Rejoin cooldown** {}\n**Rename cooldown** {}\n**Invites per day** {}",
-        settings.max_members,
-        settings.max_managers,
-        settings.max_clans,
-        hours(settings.invite_ttl_minutes),
-        hours(settings.rejoin_cooldown_minutes),
-        hours(settings.rename_cooldown_minutes),
-        settings.daily_invite_limit,
-    ));
-    card = card.divider().text(format!("**Blocked words** {words}"));
+    card = card
+        .wide_divider()
+        .text(format!(
+            "### 🎭 Roles\n**Creator**  {}\n**Staff**  {}\n**Anchor**  {}\n**Log channel**  {}",
+            role(settings.creator_role_id),
+            role(settings.staff_role_id),
+            role(settings.anchor_role_id),
+            settings.log_channel_id.map(|id| format!("<#{id}>")).unwrap_or_else(|| "`not set`".into()),
+        ))
+        .divider()
+        .text(format!(
+            "### 📏 Limits\n**Members per clan**  {}\n**Managers per clan**  {}\n**Clans in server**  {}\n\
+             **Invites per day**  {}",
+            settings.max_members, settings.max_managers, settings.max_clans, settings.daily_invite_limit,
+        ))
+        .divider()
+        .text(format!(
+            "### ⏳ Timers\n**Invites expire after**  {}\n**Rejoin cooldown**  {}\n**Rename cooldown**  {}",
+            hours(settings.invite_ttl_minutes),
+            hours(settings.rejoin_cooldown_minutes),
+            hours(settings.rename_cooldown_minutes),
+        ))
+        .divider()
+        .text(format!("### 🚫 Blocked words\n{words}"));
     if settings.creator_role_id.is_none() {
-        card = card.footnote("Clan creation is off until a creator role is chosen.");
+        card = card.space().footnote("⚠️ Clan creation stays off until a creator role is chosen with /clanconfig role.");
     }
     card.build()
 }

@@ -3,8 +3,8 @@ pub mod errors;
 
 use twilight_model::channel::message::EmojiReactionType;
 use twilight_model::channel::message::component::{
-    ActionRow, Button, ButtonStyle, Component, Container, Section, SelectMenu, SelectMenuOption, SelectMenuType,
-    Separator, SeparatorSpacingSize, TextDisplay,
+    ActionRow, Button, ButtonStyle, Component, Container, MediaGallery, MediaGalleryItem, Section, SelectMenu,
+    SelectMenuOption, SelectMenuType, Separator, SeparatorSpacingSize, TextDisplay, Thumbnail, UnfurledMediaItem,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,10 +54,6 @@ impl Card {
         self.text(format!("## {}", title.as_ref()))
     }
 
-    pub fn heading(self, heading: impl AsRef<str>) -> Self {
-        self.text(format!("### {}", heading.as_ref()))
-    }
-
     pub fn text(mut self, content: impl Into<String>) -> Self {
         let content = content.into();
         if !content.trim().is_empty() {
@@ -87,7 +83,43 @@ impl Card {
     }
 
     pub fn divider(mut self) -> Self {
-        self.parts.push(separator(true));
+        self.parts.push(separator(true, SeparatorSpacingSize::Small));
+        self
+    }
+
+    pub fn wide_divider(mut self) -> Self {
+        self.parts.push(separator(true, SeparatorSpacingSize::Large));
+        self
+    }
+
+    pub fn space(mut self) -> Self {
+        self.parts.push(separator(false, SeparatorSpacingSize::Small));
+        self
+    }
+
+    pub fn with_thumbnail(mut self, content: impl Into<String>, image_url: &str) -> Self {
+        let content = self.spend(&content.into());
+        if content.is_empty() {
+            return self;
+        }
+        self.parts.push(Component::Section(Section {
+            accessory: Box::new(Component::Thumbnail(Thumbnail {
+                description: None,
+                id: None,
+                media: media(image_url),
+                spoiler: None,
+            })),
+            components: vec![text(content)],
+            id: None,
+        }));
+        self
+    }
+
+    pub fn gif(mut self, url: &str, alt_text: &str) -> Self {
+        self.parts.push(Component::MediaGallery(MediaGallery {
+            id: None,
+            items: vec![MediaGalleryItem { description: Some(alt_text.to_owned()), media: media(url), spoiler: None }],
+        }));
         self
     }
 
@@ -131,8 +163,12 @@ fn text(content: String) -> Component {
     Component::TextDisplay(TextDisplay { content: truncate(&content, 3800), id: None })
 }
 
-fn separator(visible: bool) -> Component {
-    Component::Separator(Separator { divider: Some(visible), id: None, spacing: Some(SeparatorSpacingSize::Small) })
+fn separator(visible: bool, spacing: SeparatorSpacingSize) -> Component {
+    Component::Separator(Separator { divider: Some(visible), id: None, spacing: Some(spacing) })
+}
+
+fn media(url: &str) -> UnfurledMediaItem {
+    UnfurledMediaItem { content_type: None, height: None, proxy_url: None, url: url.to_owned(), width: None }
 }
 
 pub fn truncate(content: &str, limit: usize) -> String {

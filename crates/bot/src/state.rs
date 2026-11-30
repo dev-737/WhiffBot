@@ -7,6 +7,8 @@ use twilight_http::Client;
 use twilight_model::id::Id;
 use twilight_model::id::marker::{ApplicationMarker, CommandMarker, UserMarker};
 
+use twilight_model::user::CurrentUser;
+
 use crate::discord_roles::DiscordRoles;
 
 pub type App = Arc<AppState>;
@@ -15,6 +17,8 @@ pub struct AppState {
     pub http: Arc<Client>,
     pub application_id: Id<ApplicationMarker>,
     pub bot_user_id: Id<UserMarker>,
+    pub bot_name: String,
+    pub bot_avatar_url: String,
     pub clans: ClanService<DiscordRoles>,
     pub limiter: RateLimiter,
     pub web: reqwest::Client,
@@ -25,13 +29,15 @@ impl AppState {
     pub fn new(
         http: Arc<Client>,
         application_id: Id<ApplicationMarker>,
-        bot_user_id: Id<UserMarker>,
+        bot_user: &CurrentUser,
         clans: ClanService<DiscordRoles>,
     ) -> Self {
         AppState {
             http,
             application_id,
-            bot_user_id,
+            bot_user_id: bot_user.id,
+            bot_name: bot_user.global_name.clone().unwrap_or_else(|| bot_user.name.clone()),
+            bot_avatar_url: avatar_url(bot_user),
             clans,
             limiter: RateLimiter::new(),
             web: reqwest::Client::builder()
@@ -54,5 +60,15 @@ impl AppState {
             Some(id) => format!("</{command_path}:{id}>"),
             None => format!("`/{command_path}`"),
         }
+    }
+}
+
+fn avatar_url(user: &CurrentUser) -> String {
+    match user.avatar {
+        Some(hash) => {
+            let extension = if hash.is_animated() { "gif" } else { "png" };
+            format!("https://cdn.discordapp.com/avatars/{}/{hash}.{extension}?size=256", user.id)
+        }
+        None => format!("https://cdn.discordapp.com/embed/avatars/{}.png", (user.id.get() >> 22) % 6),
     }
 }

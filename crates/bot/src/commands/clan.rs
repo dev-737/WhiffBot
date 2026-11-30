@@ -11,7 +11,7 @@ use crate::commands::definitions::*;
 use crate::commands::{ASKING_TO_JOIN, Context, EDITING, FOUNDING, INVITING};
 use crate::reply::Visibility;
 use crate::ui::clan_cards::{
-    CLANS_PER_PAGE, ProfileView, clan_list, clan_profile, disband_confirmation, invite_announcement, invites_overview,
+    CLANS_PER_PAGE, ProfileView, clan_created, clan_list, clan_profile, disband_confirmation, invite_announcement, invites_overview,
     join_request_sent, notice, notice_with_next, requests_review, user,
 };
 use crate::ui::errors::problem_card;
@@ -115,24 +115,7 @@ async fn create(context: &Context<'_>, options: ClanCreate) -> Result<()> {
         return Ok(());
     }
     let clan = or_explain!(context, context.app.clans.create_clan(&context.actor, &options.name).await);
-    let app = context.app;
-    context
-        .reply
-        .show(notice_with_next(
-            Tone::Success,
-            &format!("🛡️ {} is born", clan.name),
-            format!(
-                "You're the leader of **{}** and wear its role <@&{}>.\nInvite people with {}, pick a color with {} \
-                 and tell everyone what you're about with {}.",
-                clan.name,
-                clan.role_id,
-                app.mention("clan invite"),
-                app.mention("clan color"),
-                app.mention("clan profile"),
-            ),
-            &["clan invite", "clan color", "clan profile", "clan promote"],
-        ))
-        .await
+    context.reply.show(clan_created(context.app, &clan)).await
 }
 
 async fn info(context: &Context<'_>, options: ClanInfo) -> Result<()> {
@@ -190,6 +173,7 @@ async fn leave(context: &Context<'_>) -> Result<()> {
     context
         .reply
         .show(notice_with_next(
+            context.app,
             Tone::Neutral,
             "🚪 You left",
             format!("You're no longer in **{}** and its role was removed.", clan.name),
@@ -248,6 +232,7 @@ async fn promote(context: &Context<'_>, member: ResolvedUser) -> Result<()> {
     context
         .reply
         .show(notice_with_next(
+            context.app,
             Tone::Success,
             "⬆️ Promoted",
             format!("{} is now a **{}** and can invite people and review requests.", user(member.resolved.id.get()), rank.title()),

@@ -6,7 +6,7 @@ use twilight_model::channel::message::MessageFlags;
 use twilight_model::channel::message::component::Component;
 use twilight_model::id::Id;
 
-use crate::commands::catalog::{self, Category};
+use crate::commands::catalog::{self, Category, Module};
 use crate::commands::clan::{invites_card, list_card, profile_card, requests_card};
 use crate::commands::{ASKING_TO_JOIN, CLICKING, Context, EDITING, help};
 use crate::custom_id::ComponentAction;
@@ -93,7 +93,16 @@ pub async fn run(app: &App, interaction: &Interaction, data: &MessageComponentIn
         ComponentAction::HelpHome => {
             let click = Click { context, surface: navigation };
             click.begin().await?;
-            let page = help::home(&click.context).await;
+            let page = help::home(app, Some(help::standing(&click.context).await));
+            click.show(page).await
+        }
+        ComponentAction::HelpModule(key) => {
+            let click = Click { context, surface: navigation };
+            click.begin().await?;
+            let page = match Module::from_key(&key) {
+                Some(module) => help::module_page(module),
+                None => help::unknown_command(app, &key),
+            };
             click.show(page).await
         }
         ComponentAction::HelpCategory(key) => {
@@ -147,6 +156,7 @@ pub async fn run(app: &App, interaction: &Interaction, data: &MessageComponentIn
             click.begin().await?;
             let membership = or_explain!(click, app.clans.accept_invite(&click.context.actor, invite_id).await);
             let welcome = notice_with_next(
+                app,
                 Tone::Success,
                 "🎉 Welcome aboard",
                 format!("{} joined **{}**.", user(click.context.actor.user_id), membership.clan.name),
@@ -223,6 +233,7 @@ pub async fn run(app: &App, interaction: &Interaction, data: &MessageComponentIn
             let clan = or_explain!(click, app.clans.disband(actor).await);
             click
                 .show(notice_with_next(
+                    app,
                     Tone::Neutral,
                     "🗑️ Clan disbanded",
                     format!("**{}** and its role are gone.", clan.name),

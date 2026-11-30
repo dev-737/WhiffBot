@@ -16,7 +16,11 @@ use interutils_core::ClanService;
 use interutils_core::schema_version::ensure_schema_is_current;
 use tracing_subscriber::EnvFilter;
 use twilight_gateway::{CloseFrame, EventTypeFlags, Intents, Shard, ShardId, StreamExt as _};
+use serde_json::Value;
 use twilight_http::Client;
+use twilight_http::request::Request;
+use twilight_http::routing::Route;
+use twilight_model::application::command::Command;
 use twilight_model::id::Id;
 
 use crate::config::Config;
@@ -44,7 +48,7 @@ async fn main() -> Result<()> {
     let bot_user = http.current_user().await?.model().await?;
 
     let clans = ClanService::new(pool, DiscordRoles::new(http.clone()));
-    let app: App = Arc::new(AppState::new(http.clone(), application_id, bot_user.id, clans));
+    let app: App = Arc::new(AppState::new(http.clone(), application_id, &bot_user, clans));
 
     register_commands(&app, config.development_guild_id).await?;
     tokio::spawn(sync::post_audit_log(app.clone()));
@@ -75,9 +79,23 @@ async fn register_commands(app: &App, development_guild_id: Option<u64>) -> Resu
     let interactions = app.http.interaction(app.application_id);
     let registered = match development_guild_id {
         Some(guild_id) => interactions.set_guild_commands(Id::new(guild_id), &definitions).await?.models().await?,
-        None => interactions.set_global_commands(&definitions).await?.models().await?,
+        None => set_global_commands_keeping_entry_point(app, &definitions).await?,
     };
     app.remember_command_ids(registered.into_iter().filter_map(|command| Some((command.name, command.id?))));
     tracing::info!(scope = if development_guild_id.is_some() { "server" } else { "global" }, "slash commands registered");
     Ok(())
+}
+
+const ENTRY_POINT_COMMAND: u64 = 4;
+
+async fn set_global_commands_keeping_entry_point(app: &App, definitions: &[Command]) -> Result<Vec<Command>> {
+    let application_id = app.application_id.get();
+    let current = Request::builder(&Route::GetGlobalCommands { application_id, with_localizations: Some(true) }).build()?;
+    let current: Vec<Value> = app.http.request::<Vec<Value>>(current).await?.model().await?;
+
+    let mut wanted: Vec<Value> = definitions.iter().map(serde_json::to_value).collect::<Result<_, _>>()?;
+    wanted.extend(current.into_iter().filter(|command| command["type"].as_u64() == Some(ENTRY_POINT_COMMAND)));
+
+    let replace = Request::builder(&Route::SetGlobalCommands { application_id }).json(&wanted).build()?;
+    Ok(app.http.request::<Vec<Command>>(replace).await?.model().await?)
 }

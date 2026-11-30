@@ -5,7 +5,7 @@ use twilight_model::guild::{Permissions, Role};
 use twilight_model::application::interaction::InteractionChannel;
 
 #[derive(CommandModel, CreateCommand)]
-#[command(name = "help", desc = "Learn what the bot can do and how to use each command", contexts = "guild")]
+#[command(name = "help", desc = "Find your way around every module and command", contexts = "guild")]
 pub struct HelpCommand {
     #[command(desc = "A command to explain, like \"clan invite\"", autocomplete = true, max_length = 40)]
     pub command: Option<String>,
