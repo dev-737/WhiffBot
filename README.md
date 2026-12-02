@@ -1,4 +1,4 @@
-# InterUtils
+# Whiff 
 
 Our server's in-house Discord bot. It's built to hold many features (utility, fun, economy and more) as separate modules that share one codebase, one database and one help guide. It's written in Rust with [Twilight](https://github.com/twilight-rs/twilight), stores data in Postgres and uses [Atlas](https://atlasgo.io) for migrations.
 
