@@ -260,11 +260,11 @@ pub struct ConfigView;
 
 #[derive(CommandOption, CreateOption, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RoleChoice {
-    #[option(name = "Creator role: who may create clans", value = "creator")]
+    #[option(name = "Creator · who may create clans", value = "creator")]
     Creator,
-    #[option(name = "Staff role: who may use /clanstaff", value = "staff")]
+    #[option(name = "Staff · who may use /clanstaff", value = "staff")]
     Staff,
-    #[option(name = "Anchor role: new clan roles are placed below it", value = "anchor")]
+    #[option(name = "Anchor · new clan roles go just below it", value = "anchor")]
     Anchor,
 }
 

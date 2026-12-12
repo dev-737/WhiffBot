@@ -84,9 +84,9 @@ Members create and run clans, and each clan gets a Discord role of its own.
    The bot needs to send messages in the log channel and wherever people mention it.
 4. In **Server Settings → Roles**, drag the bot's role **above** every clan role and above the anchor role. Discord only lets a bot manage roles below its own.
 5. In the server, run:
-   - `/clanconfig role setting:Creator role` to choose who may create clans. Creation stays off until this is set.
-   - `/clanconfig role setting:Anchor role` to choose a role that new clan roles are placed under.
-   - `/clanconfig role setting:Staff role` and `/clanconfig logs` to choose the staff role and the log channel.
+   - `/clanconfig role setting:Creator` to choose who may create clans. Creation stays off until this is set.
+   - `/clanconfig role setting:Anchor` to choose a role that new clan roles are placed under.
+   - `/clanconfig role setting:Staff` and `/clanconfig logs` to choose the staff role and the log channel.
 
 Everyone can see `/clanstaff`, but only members with the staff role, or with Manage Server, can use it. `/clanconfig` is hidden from everyone without Manage Server.
 
